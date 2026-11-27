@@ -13,6 +13,10 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Fix buildozer.spec requirements
+        run: |
+          sed -i 's/kivy==2.3.0==2.3.0/kivy==2.3.0/g' buildozer.spec
+
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
