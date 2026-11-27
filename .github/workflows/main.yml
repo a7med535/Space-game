@@ -10,35 +10,60 @@ jobs:
     runs-on: ubuntu-22.04
 
     steps:
+      - name: Maximize runner disk & swap memory (Prevent OOM)
+        run: |
+          sudo fallocate -l 8G /swapfile
+          sudo chmod 600 /swapfile
+          sudo mkswap /swapfile
+          sudo swapon /swapfile
+          free -h
+
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Fix buildozer.spec requirements
+      - name: Sanitize and lock buildozer.spec settings
         run: |
+          # Fix duplicate version tags if any
           sed -i 's/kivy==2.3.0==2.3.0/kivy==2.3.0/g' buildozer.spec
-          sed -i 's/requirements = python3,/requirements = python3==3.11.6,/g' buildozer.spec
+          # Lock matching python3 and hostpython3 versions
+          sed -i 's/python3,/python3==3.11.6,hostpython3==3.11.6,/g' buildozer.spec
+          # Auto-accept Android SDK licenses
+          sed -i 's/#android.accept_sdk_license = False/android.accept_sdk_license = True/g' buildozer.spec
+          sed -i 's/android.accept_sdk_license = False/android.accept_sdk_license = True/g' buildozer.spec
+          # Enable verbose log level (2) for clean debugging if ever needed
+          sed -i 's/log_level = 1/log_level = 2/g' buildozer.spec
+          grep -E "requirements|accept_sdk_license" buildozer.spec
 
-      - name: Set up Python
+      - name: Set up Python 3.10
         uses: actions/setup-python@v5
         with:
           python-version: '3.10'
 
-      - name: Install system dependencies
+      - name: Install all required system libraries
         run: |
           sudo apt-get update
-          sudo apt-get install -y git zip unzip openjdk-17-jdk python3-pip autoconf libtool pkg-config zlib1g-dev libncurses5-dev libncursesw5-dev libtinfo5 cmake libffi-dev libssl-dev automake libbz2-dev libsqlite3-dev liblzma-dev libreadline-dev libgdbm-dev
+          sudo apt-get install -y \
+            git zip unzip openjdk-17-jdk python3-pip \
+            autoconf automake libtool pkg-config cmake ninja-build \
+            zlib1g-dev libncurses5-dev libncursesw5-dev libtinfo5 \
+            libffi-dev libssl-dev libbz2-dev libsqlite3-dev \
+            liblzma-dev libreadline-dev libgdbm-dev libnss3-dev \
+            build-essential ccache
 
-      - name: Install Buildozer and Cython
+      - name: Install Buildozer and pinned Cython
         run: |
-          pip install --upgrade pip
-          pip install buildozer cython==0.29.36
+          pip install --upgrade pip setuptools wheel
+          pip install buildozer==1.5.0 cython==0.29.36
 
       - name: Build APK with Buildozer
+        env:
+          JAVA_HOME: /usr/lib/jvm/java-17-openjdk-amd64
         run: |
-          yes | buildozer android debug
+          yes | buildozer -v android debug
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: Space-Game-APK
           path: bin/*.apk
+          if-no-files-found: error
